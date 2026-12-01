@@ -181,7 +181,7 @@ private suspend fun searchMods(query: String): List<ModHit> = withContext(Dispat
     }
     try {
         val json = connection.inputStream.bufferedReader().use { it.readText() }
-        val hits = JSONArray(json).getJSONArray("hits")
+        val hits = org.json.JSONObject(json).getJSONArray("hits")
         (0 until hits.length()).map { i ->
             val hit = hits.getJSONObject(i)
             ModHit(
