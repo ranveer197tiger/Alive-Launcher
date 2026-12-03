@@ -72,9 +72,19 @@ fun AliveApp() {
     }
 
     fun play() {
-        val intent = context.packageManager.getLaunchIntentForPackage("net.kdt.pojavlaunch")
-        if (intent != null) context.startActivity(intent)
-        else status = "PojavLauncher not detected. Install it to run Minecraft Java."
+        val enginePackage = "net.kdt.pojavlaunch"
+        val intent = context.packageManager.getLaunchIntentForPackage(enginePackage)
+        if (intent == null) {
+            status = "PojavLauncher is not installed. Install the Java game engine first, then return here and tap Play."
+            return
+        }
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            status = "Opened PojavLauncher. Select Minecraft $selected there, sign in if needed, install that version, then tap its Play button. Alive Launcher currently hands off to the engine; it cannot skip account or game installation setup."
+        } catch (_: Exception) {
+            status = "Could not open PojavLauncher. Check that it is installed and updated."
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -150,7 +160,7 @@ private fun HomePage(modifier: Modifier, selected: String, pojav: Boolean, statu
                         Spacer(Modifier.width(8.dp))
                         Text("PLAY MINECRAFT JAVA", fontWeight = FontWeight.Bold)
                     }
-                    Text("Play hands off to PojavLauncher. Alive Launcher does not bundle a Java runtime or Minecraft files yet.", color = Muted, fontSize = 11.sp)
+                    Text("Play opens PojavLauncher. Choose the selected version there, complete sign-in and installation if prompted, then press Play in PojavLauncher.", color = Muted, fontSize = 11.sp)
                 }
             }
         }
@@ -192,7 +202,7 @@ private fun VersionsPage(modifier: Modifier, versions: List<GameVersion>, select
                         }
                     }
                     OutlinedButton(onClick = play, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Text(" OPEN POJAVLAUNCHER") }
-                    Text("Selection is not installed or passed to PojavLauncher yet. Select the same version inside PojavLauncher.", color = Muted, fontSize = 11.sp)
+                    Text("The selected release is a version preference in Alive Launcher. Open PojavLauncher, select the same release, install it if needed, then press Play there.", color = Muted, fontSize = 11.sp)
                 }
             }
         }
