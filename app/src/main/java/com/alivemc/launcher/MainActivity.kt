@@ -164,7 +164,7 @@ fun AliveApp() {
                                 selected = it
                                 status = "Selected " + it + ". Choose the same version in PojavLauncher."
                             }, { play() })
-                            2 -> ModsPage(Modifier.fillMaxSize(), query, { query = it }, mods, loadingMods, modsFolderUri != null, modInstallStatus, { chooseModsFolder.launch(null) }, { importMod.launch(arrayOf("application/java-archive", "application/octet-stream")) }) {
+                            2 -> ModsPage(Modifier.fillMaxSize(), query, { query = it }, mods, loadingMods, modsFolderUri != null, modsFolderUri, selected, modInstallStatus, { chooseModsFolder.launch(null) }, { importMod.launch(arrayOf("application/java-archive", "application/octet-stream")) }) {
                                 if (query.isNotBlank()) scope.launch {
                                     loadingMods = true
                                     try { mods = searchMods(query); status = "Found " + mods.size + " projects." }
@@ -317,22 +317,33 @@ private fun VersionsPage(modifier: Modifier, versions: List<GameVersion>, select
 }
 
 @Composable
-private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Unit, mods: List<ModHit>, loading: Boolean, hasGameFolder: Boolean, installStatus: String, chooseFolder: () -> Unit, importMod: () -> Unit, search: () -> Unit) {
+private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Unit, mods: List<ModHit>, loading: Boolean, hasGameFolder: Boolean, gameFolderUri: Uri?, gameVersion: String, installStatus: String, chooseFolder: () -> Unit, importMod: () -> Unit, search: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var loader by remember { mutableStateOf("fabric") }
+    var installing by remember { mutableStateOf<String?>(null) }
+    var downloadStatus by remember { mutableStateOf("Choose a game folder to enable direct installation.") }
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("MODRINTH MODS", fontSize = 23.sp, fontWeight = FontWeight.Black)
-            Text("Search Modrinth and import compatible .jar files into your selected game folder.", color = Muted, fontSize = 12.sp)
+            Text("Search and install compatible mod JARs directly.", color = Muted, fontSize = 12.sp)
             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("GAME MODS FOLDER", color = Accent, fontWeight = FontWeight.Bold)
                     Text(if (hasGameFolder) "Folder access saved" else "No game folder selected", color = Muted, fontSize = 11.sp)
+                    Text("Minecraft " + gameVersion, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("fabric", "forge", "neoforge", "quilt").forEach { value ->
+                            FilterChip(selected = loader == value, onClick = { loader = value }, label = { Text(value.replaceFirstChar { it.uppercase() }, fontSize = 10.sp) })
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = chooseFolder, modifier = Modifier.weight(1f)) { Text("CHOOSE GAME FOLDER") }
                         Button(onClick = importMod, enabled = hasGameFolder, modifier = Modifier.weight(1f)) { Text("IMPORT .JAR") }
                     }
                     Text(installStatus, color = Muted, fontSize = 11.sp)
-                    Text("Select the actual .minecraft folder, not the mods folder. Alive will create mods/ inside it. Use mods built for your Minecraft version and Fabric/Forge loader.", color = Muted, fontSize = 10.sp)
+                    Text(downloadStatus, color = Color(0xFFCEB6FF), fontSize = 11.sp)
+                    Text("Choose the actual .minecraft folder. Direct install picks the latest Modrinth file matching this version and loader. Dependencies may need separate installation.", color = Muted, fontSize = 10.sp)
                 }
             }
             OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Sodium, Lithium, FerriteCore...") }, trailingIcon = { IconButton(onClick = search, enabled = !loading) { Icon(Icons.Default.Search, null, tint = Accent) } })
@@ -345,11 +356,29 @@ private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Uni
                     Text(mod.title, fontWeight = FontWeight.Bold)
                     Text("by " + mod.author, color = Accent, fontSize = 12.sp)
                     Text(mod.description, color = Muted, fontSize = 12.sp, maxLines = 3)
-                    OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://modrinth.com/mod/" + mod.projectId))) }, modifier = Modifier.fillMaxWidth()) { Text("VIEW ON MODRINTH") }
+                    Button(onClick = {
+                        val folder = gameFolderUri
+                        if (folder != null) scope.launch {
+                            installing = mod.projectId
+                            downloadStatus = "Downloading " + mod.title + "..."
+                            downloadStatus = try {
+                                downloadAndInstallMod(context, folder, mod.projectId, gameVersion, loader)
+                            } catch (e: Exception) {
+                                "Install failed: " + (e.message ?: "network or file error")
+                            }
+                            installing = null
+                        }
+                    }, enabled = hasGameFolder && installing == null, modifier = Modifier.fillMaxWidth()) {
+                        if (installing == mod.projectId) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.Download, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (installing == mod.projectId) "DOWNLOADING..." else "DOWNLOAD & INSTALL")
+                    }
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://modrinth.com/mod/" + mod.projectId))) }, modifier = Modifier.fillMaxWidth()) { Text("VIEW PROJECT DETAILS") }
                 }
             }
         }
-        item { Text("Mod search is for discovery. Import a downloaded .jar above. This does not install Fabric/Forge or launch Minecraft by itself.", color = Muted, fontSize = 11.sp) }
+        item { Text("The mod file is installed only. This does not install Fabric/Forge or launch Minecraft yet.", color = Muted, fontSize = 11.sp) }
     }
 }
 
@@ -490,6 +519,49 @@ private suspend fun installModJar(context: Context, gameFolderUri: Uri, sourceUr
         context.contentResolver.openOutputStream(target.uri, "w")?.use { output -> input.copyTo(output) } ?: return@withContext false
     } ?: return@withContext false
     true
+}
+
+private suspend fun downloadAndInstallMod(context: Context, gameFolderUri: Uri, projectId: String, gameVersion: String, loader: String): String = withContext(Dispatchers.IO) {
+    val gameRoot = DocumentFile.fromTreeUri(context, gameFolderUri) ?: return@withContext "Game folder access expired. Choose it again."
+    val modsDir = gameRoot.findFile("mods")?.takeIf { it.isDirectory } ?: gameRoot.createDirectory("mods") ?: return@withContext "Couldn't create mods folder."
+    val gameVersions = java.net.URLEncoder.encode(JSONArray().put(gameVersion).toString(), "UTF-8")
+    val loaders = java.net.URLEncoder.encode(JSONArray().put(loader).toString(), "UTF-8")
+    val apiUrl = URL("https://api.modrinth.com/v2/project/" + projectId + "/version?game_versions=" + gameVersions + "&loaders=" + loaders)
+    val api = (apiUrl.openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        setRequestProperty("User-Agent", "AliveLauncher/0.3.0")
+        connectTimeout = 15000
+        readTimeout = 20000
+    }
+    val versions = try { JSONArray(api.inputStream.bufferedReader().use { it.readText() }) } finally { api.disconnect() }
+    if (versions.length() == 0) return@withContext "No " + loader + " build found for Minecraft " + gameVersion + "."
+    val files = versions.getJSONObject(0).getJSONArray("files")
+    if (files.length() == 0) return@withContext "Modrinth returned no downloadable file."
+    var chosen = files.getJSONObject(0)
+    for (i in 0 until files.length()) if (files.getJSONObject(i).optBoolean("primary")) { chosen = files.getJSONObject(i); break }
+    val filename = chosen.optString("filename")
+    val downloadUrl = chosen.optString("url")
+    if (!filename.endsWith(".jar", true) || !downloadUrl.startsWith("https://")) return@withContext "Modrinth did not return a valid JAR."
+    val safeName = filename.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+    val existing = modsDir.findFile(safeName)
+    if (existing != null && !existing.delete()) return@withContext "Couldn't replace existing mod file."
+    val target = modsDir.createFile("application/java-archive", safeName) ?: return@withContext "Couldn't create mod file."
+    val connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        setRequestProperty("User-Agent", "AliveLauncher/0.3.0")
+        connectTimeout = 15000
+        readTimeout = 30000
+    }
+    try {
+        connection.inputStream.use { input ->
+            context.contentResolver.openOutputStream(target.uri, "w")?.use { output -> input.copyTo(output) }
+                ?: return@withContext "Couldn't write downloaded mod."
+        }
+    } catch (e: Exception) {
+        target.delete()
+        throw e
+    } finally { connection.disconnect() }
+    "Installed " + safeName + " into mods/. Restart Minecraft to load it."
 }
 
 private suspend fun searchMods(query: String): List<ModHit> = withContext(Dispatchers.IO) {
