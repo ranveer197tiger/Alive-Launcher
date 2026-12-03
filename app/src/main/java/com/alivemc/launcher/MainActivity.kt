@@ -63,6 +63,7 @@ fun AliveApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf("Ready") }
     val controlsPrefs = remember { context.getSharedPreferences("alive_controls", Context.MODE_PRIVATE) }
     var controlButtons by remember { mutableStateOf(loadControlButtons(controlsPrefs.getString("layout", null))) }
     val exportControls = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -117,7 +118,6 @@ fun AliveApp() {
             }
         }
     }
-    var status by remember { mutableStateOf("Ready") }
     var preset by remember { mutableStateOf("Balanced") }
     var ram by remember { mutableFloatStateOf(3f) }
     val pojavInstalled = remember { context.packageManager.getLaunchIntentForPackage("com.alivemc.engine.debug") != null }
