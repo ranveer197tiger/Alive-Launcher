@@ -134,13 +134,13 @@ fun AliveApp() {
             Scaffold(containerColor = Color.Transparent) { _ ->
                 Row(Modifier.fillMaxSize()) {
                     NavigationRail(
-                        modifier = Modifier.fillMaxHeight().width(104.dp),
+                        modifier = Modifier.fillMaxHeight().width(82.dp),
                         containerColor = Color(0xCC10091F),
                         header = {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 18.dp)) {
                                 Text("✦", color = Accent, fontSize = 34.sp, fontWeight = FontWeight.Black)
                                 Text("ALIVE", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 14.sp)
-                                Text("COSMIC", color = Accent, fontSize = 9.sp, letterSpacing = 2.sp)
+                                Text("LAUNCHER", color = Accent, fontSize = 8.sp, letterSpacing = 1.sp)
                             }
                         }
                     ) {
@@ -159,7 +159,7 @@ fun AliveApp() {
                     }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         when (page) {
-                            0 -> HomePage(Modifier.fillMaxSize(), selected, pojavInstalled, status, { play() }, { page = 1 }, { page = 2 })
+                            0 -> HomePage(Modifier.fillMaxSize(), selected, pojavInstalled, status, { play() }, { page = 1 }, { page = 2 }, { page = 3 })
                             1 -> VersionsPage(Modifier.fillMaxSize(), versions, selected, loadingVersions, versionMenu, { versionMenu = it }, {
                                 selected = it
                                 status = "Selected " + it + ". Choose the same version in PojavLauncher."
@@ -216,13 +216,13 @@ fun AliveApp() {
 }
 
 @Composable
-private fun HomePage(modifier: Modifier, selected: String, pojav: Boolean, status: String, play: () -> Unit, versions: () -> Unit, mods: () -> Unit) {
+private fun HomePage(modifier: Modifier, selected: String, pojav: Boolean, status: String, play: () -> Unit, versions: () -> Unit, mods: () -> Unit, accounts: () -> Unit) {
     Row(modifier.fillMaxSize().padding(22.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(Modifier.weight(1.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("WELCOME BACK, PLAYER", color = Color(0xFFB98AFF), fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
-                    Text("Explore the universe.", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                    Text("ALIVE  /  JAVA EDITION", color = Color(0xFFB98AFF), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                    Text("Your world. Your rules.", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 }
                 Text("✦  ✧  ☾", color = Color(0xFFB98AFF), fontSize = 22.sp)
             }
@@ -232,7 +232,7 @@ private fun HomePage(modifier: Modifier, selected: String, pojav: Boolean, statu
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("✦  ALIVE LAUNCHER", color = Color(0xFFE1C2FF), letterSpacing = 4.sp, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Text("YOUR NEXT\nADVENTURE", color = Color.White, fontSize = 34.sp, lineHeight = 37.sp, fontWeight = FontWeight.Black)
-                            Text("Minecraft Java Edition  •  Cosmic build", color = Color(0xFFD0BDEB), fontSize = 12.sp)
+                            Text("MINECRAFT JAVA  •  COSMIC INTERFACE", color = Color(0xFFD0BDEB), fontSize = 10.sp, letterSpacing = 1.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f)) {
@@ -267,7 +267,7 @@ private fun HomePage(modifier: Modifier, selected: String, pojav: Boolean, statu
                 Triple("PLAYER PROFILES", "Manage local accounts", Icons.Default.Person),
                 Triple("GAME VERSIONS", "Browse stable releases", Icons.Default.ViewList)
             ).forEachIndexed { index, item ->
-                Card(onClick = { if (index == 0) mods() else if (index == 2) versions() }, modifier = Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCC211438))) {
+                Card(onClick = { when (index) { 0 -> mods(); 1 -> accounts(); 2 -> versions() } }, modifier = Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCC211438))) {
                     Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(item.third, null, tint = Color(0xFFC49AFF), modifier = Modifier.size(30.dp))
                         Spacer(Modifier.width(12.dp))
@@ -427,7 +427,7 @@ private fun AccountsPage(
             }
         }
         item {
-            Text("These profiles are stored only in Alive Launcher and are not yet passed to PojavLauncher. They are not Microsoft accounts. Offline profiles generally cannot join servers that require authenticated accounts.", color = Muted, fontSize = 11.sp)
+            Text("Offline profiles are currently saved in Alive Launcher only. They are not Microsoft accounts and are not yet forwarded to the game engine. Authenticated servers may reject offline profiles.", color = Muted, fontSize = 11.sp)
         }
     }
     if (showAdd) AlertDialog(
