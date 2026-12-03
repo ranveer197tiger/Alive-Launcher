@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -235,7 +236,7 @@ private fun HomePage(modifier: Modifier, selected: String, pojav: Boolean, statu
                 Triple("PLAYER PROFILES", "Manage local accounts", Icons.Default.Person),
                 Triple("GAME VERSIONS", "Browse stable releases", Icons.Default.ViewList)
             ).forEachIndexed { index, item ->
-                Card(Modifier.fillMaxWidth().weight(1f), onClick = { if (index == 0) mods() else if (index == 2) versions() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCC211438))) {
+                Card(onClick = { if (index == 0) mods() else if (index == 2) versions() }, modifier = Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCC211438))) {
                     Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(item.third, null, tint = Color(0xFFC49AFF), modifier = Modifier.size(30.dp))
                         Spacer(Modifier.width(12.dp))
