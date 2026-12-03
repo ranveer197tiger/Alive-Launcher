@@ -97,7 +97,7 @@ fun AliveApp() {
     var status by remember { mutableStateOf("Ready") }
     var preset by remember { mutableStateOf("Balanced") }
     var ram by remember { mutableFloatStateOf(3f) }
-    val pojavInstalled = remember { context.packageManager.getLaunchIntentForPackage("net.kdt.pojavlaunch") != null }
+    val pojavInstalled = remember { context.packageManager.getLaunchIntentForPackage("com.alivemc.engine.debug") != null }
 
     LaunchedEffect(Unit) {
         try {
@@ -110,16 +110,16 @@ fun AliveApp() {
     }
 
     fun play() {
-        val enginePackage = "net.kdt.pojavlaunch"
+        val enginePackage = "com.alivemc.engine.debug"
         val intent = context.packageManager.getLaunchIntentForPackage(enginePackage)
         if (intent == null) {
-            status = "PojavLauncher is not installed. Install the Java game engine first, then return here and tap Play."
+            status = "Alive Java Engine is not installed. Install the companion engine APK, then return here and tap Play."
             return
         }
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-            status = "Opened PojavLauncher. Select Minecraft $selected there, sign in if needed, install that version, then tap its Play button. Alive Launcher currently hands off to the engine; it cannot skip account or game installation setup."
+            status = "Opened Alive Java Engine. Select Minecraft $selected there, sign in with your Microsoft account, install Fabric or Forge if needed, then launch the game."
         } catch (_: Exception) {
             status = "Could not open PojavLauncher. Check that it is installed and updated."
         }
@@ -343,7 +343,7 @@ private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Uni
                     }
                     Text(installStatus, color = Muted, fontSize = 11.sp)
                     Text(downloadStatus, color = Color(0xFFCEB6FF), fontSize = 11.sp)
-                    Text("Choose the actual .minecraft folder. Direct install picks the latest Modrinth file matching this version and loader. Dependencies may need separate installation.", color = Muted, fontSize = 10.sp)
+                    Text("Choose the actual game folder used by Alive Java Engine. Direct install picks the latest Modrinth file matching this version and loader. Dependencies may need separate installation.", color = Muted, fontSize = 10.sp)
                 }
             }
             OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Sodium, Lithium, FerriteCore...") }, trailingIcon = { IconButton(onClick = search, enabled = !loading) { Icon(Icons.Default.Search, null, tint = Accent) } })
