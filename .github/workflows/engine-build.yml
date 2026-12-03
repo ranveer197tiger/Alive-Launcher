@@ -1,0 +1,50 @@
+name: Build Alive Java Engine
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/engine-build.yml'
+      - 'scripts/prepare_amethyst_engine.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-engine:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Alive Launcher
+        uses: actions/checkout@v4
+      - name: Clone Amethyst Java engine
+        run: git clone --recursive --depth 1 --branch v3_openjdk https://github.com/AngelAuraMC/Amethyst-Android.git engine-source
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Download multi-architecture Java runtime
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          workflow: build.yml
+          path: engine-source/app_pojavlauncher/src/main/assets/components/jre
+          workflow_conclusion: completed
+          repo: AngelAuraMC/angelauramc-openjdk-build
+          branch: buildjre8
+          name: jre8-pojav
+      - name: Brand engine as Alive
+        run: python3 scripts/prepare_amethyst_engine.py
+      - name: Prepare Android build
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
+          gradle-version: '9.6.1'
+      - name: Generate language list
+        working-directory: engine-source
+        run: bash scripts/languagelist_updater.sh
+      - name: Build Alive Java Engine APK
+        working-directory: engine-source
+        run: gradle :app_pojavlauncher:assembleDebug
+      - name: Upload engine APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alive-Java-Engine-debug
+          path: engine-source/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
