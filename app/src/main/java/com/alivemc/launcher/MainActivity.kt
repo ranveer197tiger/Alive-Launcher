@@ -7,6 +7,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.sin
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,7 +104,8 @@ fun AliveApp() {
         background = Bg, surface = Panel, primary = Accent,
         onBackground = Color.White, onSurface = Color.White
     )) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF080512), Color(0xFF190A35), Color(0xFF090616))))) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF05030D), Color(0xFF16082D), Color(0xFF090516))))) {
+            CosmicBackdrop(Modifier.fillMaxSize())
             Scaffold(containerColor = Color.Transparent) { _ ->
                 Row(Modifier.fillMaxSize()) {
                     NavigationRail(
@@ -463,4 +469,70 @@ private suspend fun getReleases(): List<GameVersion> = withContext(Dispatchers.I
             if (item.optString("type") == "release") GameVersion(item.optString("id")) else null
         }
     } finally { connection.disconnect() }
+}
+
+ 
+@Composable
+private fun CosmicBackdrop(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "cosmic-motion")
+    val drift by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
+        label = "nebula-drift"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.72f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "nebula-pulse"
+    )
+    val stars = remember {
+        List(115) { i ->
+            val x = ((i * 73 + 19) % 997) / 997f
+            val y = ((i * 139 + 47) % 991) / 991f
+            val radius = if (i % 13 == 0) 2.0f else if (i % 4 == 0) 1.25f else 0.65f
+            Triple(x, y, radius)
+        }
+    }
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val shift = drift * w * 0.16f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x663F168A), Color(0x22210B4D), Color.Transparent),
+                center = Offset(w * (0.18f + drift * 0.12f), h * 0.28f),
+                radius = w * 0.62f * pulse
+            ),
+            radius = w * 0.62f,
+            center = Offset(w * (0.18f + drift * 0.12f), h * 0.28f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x554A1A9B), Color(0x18220C4A), Color.Transparent),
+                center = Offset(w * (0.82f - drift * 0.10f), h * 0.82f),
+                radius = w * 0.48f
+            ),
+            radius = w * 0.48f,
+            center = Offset(w * (0.82f - drift * 0.10f), h * 0.82f)
+        )
+        stars.forEachIndexed { index, star ->
+            val twinkle = 0.35f + 0.65f * ((sin((drift * 6.283f + index) * 2f) + 1f) / 2f)
+            val x = (star.first * w + shift * (if (index % 2 == 0) 1f else -0.35f)).mod(w)
+            val y = (star.second * h + sin(drift * 6.283f + index) * 3f).mod(h)
+            drawCircle(
+                color = Color(0xFFE9DFFF).copy(alpha = twinkle * if (index % 13 == 0) 0.92f else 0.52f),
+                radius = star.third * if (index % 13 == 0) pulse else 1f,
+                center = Offset(x, y)
+            )
+        }
+        drawArc(
+            color = Color(0x287D50C9),
+            startAngle = 205f + drift * 8f,
+            sweepAngle = 112f,
+            useCenter = false,
+            topLeft = Offset(w * 0.63f, h * 0.08f),
+            size = androidx.compose.ui.geometry.Size(w * 0.42f, h * 0.72f),
+            style = Stroke(width = 1.2f)
+        )
+    }
 }
