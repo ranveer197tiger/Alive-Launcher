@@ -119,6 +119,30 @@ fun AliveApp() {
                     }
                 }
                 item {
+                    Text("GAME VERSION", color = Purple, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Stable releases only", color = Muted, fontSize = 12.sp)
+                            Box {
+                                OutlinedButton(onClick = { versionMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (versionsLoading) "Loading versions..." else selectedVersion, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Default.ArrowDropDown, null)
+                                }
+                                DropdownMenu(expanded = versionMenuOpen, onDismissRequest = { versionMenuOpen = false }) {
+                                    versions.forEach { version ->
+                                        DropdownMenuItem(
+                                            text = { Text(version.id) },
+                                            onClick = { selectedVersion = version.id; versionMenuOpen = false }
+                                        )
+                                    }
+                                }
+                            }
+                            Text("Includes 1.21.11 when listed by Mojang, plus newer stable releases. Snapshots and pre-releases are filtered out.", color = Muted, fontSize = 11.sp)
+                            Text("Selected version is a launcher preference for now; installing and launching it comes in a later milestone.", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+                item {
                     Text("FPS BOOSTER", color = Purple, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
