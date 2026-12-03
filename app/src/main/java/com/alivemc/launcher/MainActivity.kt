@@ -63,6 +63,29 @@ fun AliveApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by remember { mutableIntStateOf(0) }
+    val controlsPrefs = remember { context.getSharedPreferences("alive_controls", Context.MODE_PRIVATE) }
+    var controlButtons by remember { mutableStateOf(loadControlButtons(controlsPrefs.getString("layout", null))) }
+    val exportControls = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(encodeControlButtons(controlButtons)) }
+                status = "Control layout exported."
+            } catch (_: Exception) { status = "Could not export control layout." }
+        }
+    }
+    val importControls = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Empty file")
+                val imported = decodeControlButtons(raw)
+                if (imported.isEmpty()) throw IllegalArgumentException("No controls")
+                controlButtons = imported
+                controlsPrefs.edit().putString("layout", encodeControlButtons(imported)).apply()
+                status = "Imported " + imported.size + " control buttons."
+            } catch (_: Exception) { status = "Invalid control layout JSON." }
+        }
+    }
     val accountPrefs = remember { context.getSharedPreferences("alive_local_accounts", android.content.Context.MODE_PRIVATE) }
     var accounts by remember { mutableStateOf(loadLocalAccounts(accountPrefs.getString("accounts", "[]") ?: "[]")) }
     var activeAccount by remember { mutableStateOf(accountPrefs.getString("active_account", null)) }
@@ -144,8 +167,8 @@ fun AliveApp() {
                             }
                         }
                     ) {
-                        val labels = listOf("Home", "Versions", "Mods", "Accounts", "Settings")
-                        val icons = listOf(Icons.Default.Home, Icons.Default.ViewList, Icons.Default.Extension, Icons.Default.Person, Icons.Default.Settings)
+                        val labels = listOf("Home", "Versions", "Mods", "Accounts", "Controls", "Settings")
+                        val icons = listOf(Icons.Default.Home, Icons.Default.ViewList, Icons.Default.Extension, Icons.Default.Person, Icons.Default.Gamepad, Icons.Default.Settings)
                         labels.forEachIndexed { i, label ->
                             NavigationRailItem(
                                 selected = page == i,
@@ -205,6 +228,15 @@ fun AliveApp() {
                                     }
                                     status = "Removed local profile " + name
                                 }
+                            )
+                            4 -> ControlsPage(
+                                Modifier.fillMaxSize(), controlButtons,
+                                onButtonsChange = { updated ->
+                                    controlButtons = updated
+                                    controlsPrefs.edit().putString("layout", encodeControlButtons(updated)).apply()
+                                },
+                                onImport = { importControls.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                onExport = { exportControls.launch("alive-controls.json") }
                             )
                             else -> SettingsPage(Modifier.fillMaxSize(), preset, { preset = it }, ram, { ram = it })
                         }
