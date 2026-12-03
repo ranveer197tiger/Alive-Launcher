@@ -17,7 +17,6 @@ replacements = {
     'resValue "string", "app_short_name", "Amethyst"': 'resValue "string", "app_short_name", "Alive Engine"',
     "resValue 'string', 'application_package', 'org.angelauramc.amethyst'": "resValue 'string', 'application_package', 'com.alivemc.engine'",
     "resValue 'string', 'storageProviderAuthorities', 'org.angelauramc.amethyst.scoped.gamefolder'": "resValue 'string', 'storageProviderAuthorities', 'com.alivemc.engine.scoped.gamefolder'",
-    "resValue 'string', 'shareProviderAuthority', 'org.angelauramc.amethyst.scoped.controlfolder'": "resValue 'string', 'shareProviderAuthority', 'com.alivemc.engine.scoped.controlfolder'",
 }
 for old, new in replacements.items():
     if old not in text:
