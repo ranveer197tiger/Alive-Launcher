@@ -1,24 +1,25 @@
 # Alive Launcher
 
-An Android companion launcher project for Minecraft: Java Edition.
+Alive is a landscape Android launcher UI for Minecraft: Java Edition, with a separate Java game-engine APK built from the LGPL Amethyst-Android project.
 
-## Current starter features
-- Purple/black Android UI
-- Modrinth project search (mods)
-- Download selected mod JARs to app storage
-- FPS preset settings (client-side recommendations; no device overclocking)
-- RAM preference saved locally
-- Detects/opens an installed PojavLauncher app as the game-engine handoff
+## Components
 
-## Important engine limitation
-This starter does **not yet contain a Minecraft Java runtime**. Android Minecraft Java launching requires a compatible runtime, native libraries, account/session handling, version installation, and game process management. The current **Open Game Engine** button opens an installed PojavLauncher if present; it does not silently start a world or claim that the engine is bundled.
+- **Alive Launcher APK:** cosmic purple Compose UI, version list, local profile screen, Modrinth browser and manual JAR importer.
+- **Alive Java Engine APK:** actual Android Java runtime, native rendering/input stack, version installation, Microsoft authentication, Fabric/Forge support and in-engine mod management. It is built from the upstream Amethyst-Android source at `v3_openjdk`, with Alive package branding applied by `scripts/prepare_amethyst_engine.py`.
+- The Alive Play button opens the companion engine. Android currently runs these as two installed apps; the engine is not yet merged into the same APK/activity.
 
-Mod downloads currently land in Alive Launcher's app-specific files directory. They must be imported into the actual game instance's mods folder before use. The next integration milestone is a supported PojavLauncher runtime/instance handoff.
+## Build artifacts
 
-## Build
-Open this repository in Android Studio, or use the included GitHub Actions workflow. The workflow builds a debug APK on pushes and manual runs.
+GitHub Actions:
+- `Build Android APK` creates the Alive UI APK.
+- `Build Alive Java Engine` checks out Amethyst-Android, downloads its multi-architecture JRE bundle, applies Alive branding and builds the engine APK.
 
-## Requirements
-- Android 8.0+ (API 26)
-- Internet access for Modrinth search/downloads
-- Optional: PojavLauncher installed for the engine handoff
+Install both APKs. Launch Alive Launcher and press Play to open Alive Java Engine. Sign in with a Microsoft account in the engine, install a Minecraft version and Fabric/Forge as needed, then launch from the engine.
+
+## Performance
+
+The game engine exposes renderer and JVM settings. Start with a compatible fast renderer, a modest render distance (4–6 chunks), no shaders, and a conservative resolution scale. Increase settings gradually and keep enough memory free for Android. Actual FPS depends on the device, Minecraft version, renderer and mods.
+
+## Licensing
+
+The engine is based on Amethyst-Android and PojavLauncher. See [ENGINE_NOTICE.md](ENGINE_NOTICE.md) and retain upstream LGPL-3.0 notices.
