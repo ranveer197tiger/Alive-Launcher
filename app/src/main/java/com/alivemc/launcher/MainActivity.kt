@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
+import java.util.UUID
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -34,6 +36,7 @@ private val Muted = Color(0xFFB8B6C8)
 private val Green = Color(0xFF72D6A0)
 
 data class GameVersion(val id: String)
+data class LocalAccount(val name: String, val uuid: String)
 data class ModHit(val title: String, val author: String, val description: String, val projectId: String)
 
 class MainActivity : ComponentActivity() {
@@ -49,6 +52,9 @@ fun AliveApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by remember { mutableIntStateOf(0) }
+    val accountPrefs = remember { context.getSharedPreferences("alive_local_accounts", android.content.Context.MODE_PRIVATE) }
+    var accounts by remember { mutableStateOf(loadLocalAccounts(accountPrefs.getString("accounts", "[]") ?: "[]")) }
+    var activeAccount by remember { mutableStateOf(accountPrefs.getString("active_account", null)) }
     var versions by remember { mutableStateOf(emptyList<GameVersion>()) }
     var selected by remember { mutableStateOf("1.21.11") }
     var versionMenu by remember { mutableStateOf(false) }
@@ -101,14 +107,14 @@ fun AliveApp() {
                             Text("MINECRAFT JAVA LAUNCHER", color = Accent, fontSize = 9.sp, letterSpacing = 2.sp)
                         }
                     },
-                    actions = { AssistChip(onClick = { page = 3 }, label = { Text("0.2.0") }); Spacer(Modifier.width(8.dp)) },
+                    actions = { AssistChip(onClick = { page = 4 }, label = { Text("0.3.0") }); Spacer(Modifier.width(8.dp)) },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Bg)
                 )
             },
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
-                    val labels = listOf("Home", "Versions", "Mods", "Settings")
-                    val icons = listOf(Icons.Default.Home, Icons.Default.ViewList, Icons.Default.Extension, Icons.Default.Settings)
+                    val labels = listOf("Home", "Versions", "Mods", "Accounts", "Settings")
+                    val icons = listOf(Icons.Default.Home, Icons.Default.ViewList, Icons.Default.Extension, Icons.Default.Person, Icons.Default.Settings)
                     labels.forEachIndexed { i, label ->
                         NavigationBarItem(
                             selected = page == i,
@@ -135,6 +141,40 @@ fun AliveApp() {
                         finally { loadingMods = false }
                     }
                 }
+                3 -> AccountsPage(
+                    Modifier.padding(pad), accounts, activeAccount,
+                    onAdd = { name ->
+                        val normalized = name.trim()
+                        if (normalized.matches(Regex("[A-Za-z0-9_]{3,16}")) && accounts.none { it.name.equals(normalized, true) }) {
+                            val offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + normalized).toByteArray(Charsets.UTF_8)).toString()
+                            val updated = accounts + LocalAccount(normalized, offlineUuid)
+                            accounts = updated
+                            accountPrefs.edit().putString("accounts", saveLocalAccounts(updated)).apply()
+                            if (activeAccount == null) {
+                                activeAccount = normalized
+                                accountPrefs.edit().putString("active_account", normalized).apply()
+                            }
+                            status = "Added local profile " + normalized + "."
+                            true
+                        } else false
+                    },
+                    onSelect = { name ->
+                        activeAccount = name
+                        accountPrefs.edit().putString("active_account", name).apply()
+                        status = "Active local profile: " + name
+                    },
+                    onRemove = { name ->
+                        val updated = accounts.filterNot { it.name == name }
+                        accounts = updated
+                        accountPrefs.edit().putString("accounts", saveLocalAccounts(updated)).apply()
+                        if (activeAccount == name) {
+                            activeAccount = updated.firstOrNull()?.name
+                            if (activeAccount == null) accountPrefs.edit().remove("active_account").apply()
+                            else accountPrefs.edit().putString("active_account", activeAccount).apply()
+                        }
+                        status = "Removed local profile " + name
+                    }
+                )
                 else -> SettingsPage(Modifier.padding(pad), preset, { preset = it }, ram, { ram = it })
             }
         }
@@ -241,6 +281,91 @@ private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Uni
         }
         item { Text("Direct JAR installation is not connected yet. Download mods from the project page and import them into your game instance.", color = Muted, fontSize = 11.sp) }
     }
+}
+
+@Composable
+private fun AccountsPage(
+    modifier: Modifier,
+    accounts: List<LocalAccount>,
+    activeAccount: String?,
+    onAdd: (String) -> Boolean,
+    onSelect: (String) -> Unit,
+    onRemove: (String) -> Unit
+) {
+    var showAdd by remember { mutableStateOf(false) }
+    var username by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("LOCAL ACCOUNTS", fontSize = 23.sp, fontWeight = FontWeight.Black)
+            Text("Offline username profiles saved on this device.", color = Muted, fontSize = 12.sp)
+            Button(onClick = { username = ""; error = ""; showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.PersonAdd, null)
+                Spacer(Modifier.width(8.dp))
+                Text("ADD LOCAL ACCOUNT")
+            }
+        }
+        if (accounts.isEmpty()) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Text("No local profiles yet. Add a username to create your first offline profile.", Modifier.padding(16.dp), color = Muted)
+            }
+        }
+        items(accounts, key = { it.uuid }) { account ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AccountCircle, null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(account.name, fontWeight = FontWeight.Bold)
+                            Text(if (account.name == activeAccount) "ACTIVE PROFILE" else "LOCAL PROFILE", color = if (account.name == activeAccount) Green else Muted, fontSize = 10.sp)
+                        }
+                        if (account.name != activeAccount) TextButton(onClick = { onSelect(account.name) }) { Text("SELECT") }
+                    }
+                    Text("Offline UUID: " + account.uuid, color = Muted, fontSize = 10.sp)
+                    TextButton(onClick = { onRemove(account.name) }) { Text("REMOVE", color = Color(0xFFFF8A8A)) }
+                }
+            }
+        }
+        item {
+            Text("These profiles are stored only in Alive Launcher and are not yet passed to PojavLauncher. They are not Microsoft accounts. Offline profiles generally cannot join servers that require authenticated accounts.", color = Muted, fontSize = 11.sp)
+        }
+    }
+    if (showAdd) AlertDialog(
+        onDismissRequest = { showAdd = false },
+        title = { Text("Add local account") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = username, onValueChange = { username = it; error = "" }, singleLine = true, label = { Text("Minecraft username") }, supportingText = { Text("3–16 letters, numbers or underscores") })
+                if (error.isNotEmpty()) Text(error, color = Color(0xFFFF8A8A), fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val value = username.trim()
+                if (!value.matches(Regex("[A-Za-z0-9_]{3,16}"))) error = "Use 3–16 letters, numbers or underscores."
+                else if (!onAdd(value)) error = "That username already exists."
+                else showAdd = false
+            }) { Text("ADD") }
+        },
+        dismissButton = { TextButton(onClick = { showAdd = false }) { Text("CANCEL") } }
+    )
+}
+
+private fun loadLocalAccounts(raw: String): List<LocalAccount> = try {
+    val array = JSONArray(raw)
+    (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index) ?: return@mapNotNull null
+        val name = item.optString("name")
+        val uuid = item.optString("uuid")
+        if (name.matches(Regex("[A-Za-z0-9_]{3,16}")) && uuid.isNotBlank()) LocalAccount(name, uuid) else null
+    }
+} catch (_: Exception) { emptyList() }
+
+private fun saveLocalAccounts(accounts: List<LocalAccount>): String {
+    val array = JSONArray()
+    accounts.forEach { account -> array.put(JSONObject().put("name", account.name).put("uuid", account.uuid)) }
+    return array.toString()
 }
 
 @Composable
