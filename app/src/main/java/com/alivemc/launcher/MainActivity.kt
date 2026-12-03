@@ -1,6 +1,10 @@
 package com.alivemc.launcher
 
 import android.content.Intent
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.documentfile.provider.DocumentFile
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -69,6 +73,27 @@ fun AliveApp() {
     var query by remember { mutableStateOf("") }
     var mods by remember { mutableStateOf(emptyList<ModHit>()) }
     var loadingMods by remember { mutableStateOf(false) }
+    var modsFolderUri by remember { mutableStateOf(accountPrefs.getString("mods_folder_uri", null)?.let(Uri::parse)) }
+    var modInstallStatus by remember { mutableStateOf("Choose your Minecraft game folder, then import .jar mods into its mods folder.") }
+    val chooseModsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                modsFolderUri = uri
+                accountPrefs.edit().putString("mods_folder_uri", uri.toString()).apply()
+                modInstallStatus = "Game folder saved. Imported mods will go into its mods/ directory."
+            } catch (_: Exception) { modInstallStatus = "Couldn't access that folder. Choose another folder." }
+        }
+    }
+    val importMod = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                modInstallStatus = try {
+                    if (modsFolderUri == null) "Choose the game folder first." else if (installModJar(context, modsFolderUri!!, uri)) "Mod copied into the selected game's mods/ folder." else "Import failed. Choose the actual game directory and a .jar file."
+                } catch (_: Exception) { "Import failed. Check folder permissions and the selected file." }
+            }
+        }
+    }
     var status by remember { mutableStateOf("Ready") }
     var preset by remember { mutableStateOf("Balanced") }
     var ram by remember { mutableFloatStateOf(3f) }
@@ -139,7 +164,7 @@ fun AliveApp() {
                                 selected = it
                                 status = "Selected " + it + ". Choose the same version in PojavLauncher."
                             }, { play() })
-                            2 -> ModsPage(Modifier.fillMaxSize(), query, { query = it }, mods, loadingMods) {
+                            2 -> ModsPage(Modifier.fillMaxSize(), query, { query = it }, mods, loadingMods, modsFolderUri != null, modInstallStatus, { chooseModsFolder.launch(null) }, { importMod.launch(arrayOf("application/java-archive", "application/octet-stream")) }) {
                                 if (query.isNotBlank()) scope.launch {
                                     loadingMods = true
                                     try { mods = searchMods(query); status = "Found " + mods.size + " projects." }
@@ -292,12 +317,24 @@ private fun VersionsPage(modifier: Modifier, versions: List<GameVersion>, select
 }
 
 @Composable
-private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Unit, mods: List<ModHit>, loading: Boolean, search: () -> Unit) {
+private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Unit, mods: List<ModHit>, loading: Boolean, hasGameFolder: Boolean, installStatus: String, chooseFolder: () -> Unit, importMod: () -> Unit, search: () -> Unit) {
     val context = LocalContext.current
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("MODRINTH MODS", fontSize = 23.sp, fontWeight = FontWeight.Black)
-            Text("Search mods for Minecraft Java.", color = Muted, fontSize = 12.sp)
+            Text("Search Modrinth and import compatible .jar files into your selected game folder.", color = Muted, fontSize = 12.sp)
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("GAME MODS FOLDER", color = Accent, fontWeight = FontWeight.Bold)
+                    Text(if (hasGameFolder) "Folder access saved" else "No game folder selected", color = Muted, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = chooseFolder, modifier = Modifier.weight(1f)) { Text("CHOOSE GAME FOLDER") }
+                        Button(onClick = importMod, enabled = hasGameFolder, modifier = Modifier.weight(1f)) { Text("IMPORT .JAR") }
+                    }
+                    Text(installStatus, color = Muted, fontSize = 11.sp)
+                    Text("Select the actual .minecraft folder, not the mods folder. Alive will create mods/ inside it. Use mods built for your Minecraft version and Fabric/Forge loader.", color = Muted, fontSize = 10.sp)
+                }
+            }
             OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Sodium, Lithium, FerriteCore...") }, trailingIcon = { IconButton(onClick = search, enabled = !loading) { Icon(Icons.Default.Search, null, tint = Accent) } })
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -312,7 +349,7 @@ private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Uni
                 }
             }
         }
-        item { Text("Direct JAR installation is not connected yet. Download mods from the project page and import them into your game instance.", color = Muted, fontSize = 11.sp) }
+        item { Text("Mod search is for discovery. Import a downloaded .jar above. This does not install Fabric/Forge or launch Minecraft by itself.", color = Muted, fontSize = 11.sp) }
     }
 }
 
@@ -436,6 +473,23 @@ private fun SettingsPage(modifier: Modifier, preset: String, setPreset: (String)
             }
         }
     }
+}
+
+private suspend fun installModJar(context: Context, gameFolderUri: Uri, sourceUri: Uri): Boolean = withContext(Dispatchers.IO) {
+    val gameRoot = DocumentFile.fromTreeUri(context, gameFolderUri) ?: return@withContext false
+    val sourceName = context.contentResolver.query(sourceUri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    } ?: "imported-mod.jar"
+    if (!sourceName.endsWith(".jar", ignoreCase = true)) return@withContext false
+    val modsDir = gameRoot.findFile("mods")?.takeIf { it.isDirectory } ?: gameRoot.createDirectory("mods") ?: return@withContext false
+    val safeName = sourceName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._ -]"), "_")
+    val existing = modsDir.findFile(safeName)
+    if (existing != null && !existing.delete()) return@withContext false
+    val target = modsDir.createFile("application/java-archive", safeName) ?: return@withContext false
+    context.contentResolver.openInputStream(sourceUri)?.use { input ->
+        context.contentResolver.openOutputStream(target.uri, "w")?.use { output -> input.copyTo(output) } ?: return@withContext false
+    } ?: return@withContext false
+    true
 }
 
 private suspend fun searchMods(query: String): List<ModHit> = withContext(Dispatchers.IO) {
