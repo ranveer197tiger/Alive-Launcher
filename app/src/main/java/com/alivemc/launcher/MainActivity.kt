@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -97,85 +98,86 @@ fun AliveApp() {
         background = Bg, surface = Panel, primary = Accent,
         onBackground = Color.White, onSurface = Color.White
     )) {
-        Scaffold(
-            containerColor = Bg,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text("ALIVE", fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                            Text("MINECRAFT JAVA LAUNCHER", color = Accent, fontSize = 9.sp, letterSpacing = 2.sp)
-                        }
-                    },
-                    actions = { AssistChip(onClick = { page = 4 }, label = { Text("0.3.0") }); Spacer(Modifier.width(8.dp)) },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Bg)
-                )
-            },
-            bottomBar = {
-                NavigationBar(containerColor = Panel) {
-                    val labels = listOf("Home", "Versions", "Mods", "Accounts", "Settings")
-                    val icons = listOf(Icons.Default.Home, Icons.Default.ViewList, Icons.Default.Extension, Icons.Default.Person, Icons.Default.Settings)
-                    labels.forEachIndexed { i, label ->
-                        NavigationBarItem(
-                            selected = page == i,
-                            onClick = { page = i },
-                            icon = { Icon(icons[i], contentDescription = label) },
-                            label = { Text(label, fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Accent.copy(alpha = .16f), unselectedTextColor = Muted, unselectedIconColor = Muted)
-                        )
-                    }
-                }
-            }
-        ) { pad ->
-            when (page) {
-                0 -> HomePage(Modifier.padding(pad), selected, pojavInstalled, status, { play() }, { page = 1 }, { page = 2 })
-                1 -> VersionsPage(Modifier.padding(pad), versions, selected, loadingVersions, versionMenu, { versionMenu = it }, {
-                    selected = it
-                    status = "Selected " + it + ". Choose the same version in PojavLauncher."
-                }, { play() })
-                2 -> ModsPage(Modifier.padding(pad), query, { query = it }, mods, loadingMods) {
-                    if (query.isNotBlank()) scope.launch {
-                        loadingMods = true
-                        try { mods = searchMods(query); status = "Found " + mods.size + " projects." }
-                        catch (_: Exception) { status = "Mod search failed. Check internet." }
-                        finally { loadingMods = false }
-                    }
-                }
-                3 -> AccountsPage(
-                    Modifier.padding(pad), accounts, activeAccount,
-                    onAdd = { name ->
-                        val normalized = name.trim()
-                        if (normalized.matches(Regex("[A-Za-z0-9_]{3,16}")) && accounts.none { it.name.equals(normalized, true) }) {
-                            val offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + normalized).toByteArray(Charsets.UTF_8)).toString()
-                            val updated = accounts + LocalAccount(normalized, offlineUuid)
-                            accounts = updated
-                            accountPrefs.edit().putString("accounts", saveLocalAccounts(updated)).apply()
-                            if (activeAccount == null) {
-                                activeAccount = normalized
-                                accountPrefs.edit().putString("active_account", normalized).apply()
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF080512), Color(0xFF190A35), Color(0xFF090616))))) {
+            Scaffold(containerColor = Color.Transparent) { _ ->
+                Row(Modifier.fillMaxSize()) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight().width(104.dp),
+                        containerColor = Color(0xCC10091F),
+                        header = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 18.dp)) {
+                                Text("✦", color = Accent, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                                Text("ALIVE", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 14.sp)
+                                Text("COSMIC", color = Accent, fontSize = 9.sp, letterSpacing = 2.sp)
                             }
-                            status = "Added local profile " + normalized + "."
-                            true
-                        } else false
-                    },
-                    onSelect = { name ->
-                        activeAccount = name
-                        accountPrefs.edit().putString("active_account", name).apply()
-                        status = "Active local profile: " + name
-                    },
-                    onRemove = { name ->
-                        val updated = accounts.filterNot { it.name == name }
-                        accounts = updated
-                        accountPrefs.edit().putString("accounts", saveLocalAccounts(updated)).apply()
-                        if (activeAccount == name) {
-                            activeAccount = updated.firstOrNull()?.name
-                            if (activeAccount == null) accountPrefs.edit().remove("active_account").apply()
-                            else accountPrefs.edit().putString("active_account", activeAccount).apply()
                         }
-                        status = "Removed local profile " + name
+                    ) {
+                        val labels = listOf("Home", "Versions", "Mods", "Accounts", "Settings")
+                        val icons = listOf(Icons.Default.Home, Icons.Default.ViewList, Icons.Default.Extension, Icons.Default.Person, Icons.Default.Settings)
+                        labels.forEachIndexed { i, label ->
+                            NavigationRailItem(
+                                selected = page == i,
+                                onClick = { page = i },
+                                icon = { Icon(icons[i], contentDescription = label) },
+                                label = { Text(label, fontSize = 10.sp) },
+                                alwaysShowLabel = true,
+                                colors = NavigationRailItemDefaults.colors(selectedIconColor = Color(0xFFE5C7FF), selectedTextColor = Color.White, indicatorColor = Color(0xFF7135D5), unselectedTextColor = Muted, unselectedIconColor = Color(0xFFB68BFF))
+                            )
+                        }
                     }
-                )
-                else -> SettingsPage(Modifier.padding(pad), preset, { preset = it }, ram, { ram = it })
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        when (page) {
+                            0 -> HomePage(Modifier.fillMaxSize(), selected, pojavInstalled, status, { play() }, { page = 1 }, { page = 2 })
+                            1 -> VersionsPage(Modifier.fillMaxSize(), versions, selected, loadingVersions, versionMenu, { versionMenu = it }, {
+                                selected = it
+                                status = "Selected " + it + ". Choose the same version in PojavLauncher."
+                            }, { play() })
+                            2 -> ModsPage(Modifier.fillMaxSize(), query, { query = it }, mods, loadingMods) {
+                                if (query.isNotBlank()) scope.launch {
+                                    loadingMods = true
+                                    try { mods = searchMods(query); status = "Found " + mods.size + " projects." }
+                                    catch (_: Exception) { status = "Mod search failed. Check internet." }
+                                    finally { loadingMods = false }
+                                }
+                            }
+                            3 -> AccountsPage(
+                                Modifier.fillMaxSize(), accounts, activeAccount,
+                                onAdd = { name ->
+                                    val normalized = name.trim()
+                                    if (normalized.matches(Regex("[A-Za-z0-9_]{3,16}")) && accounts.none { it.name.equals(normalized, true) }) {
+                                        val offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + normalized).toByteArray(Charsets.UTF_8)).toString()
+                                        val updated = accounts + LocalAccount(normalized, offlineUuid)
+                                        accounts = updated
+                                        accountPrefs.edit().putString("accounts", saveLocalAccounts(updated)).apply()
+                                        if (activeAccount == null) {
+                                            activeAccount = normalized
+                                            accountPrefs.edit().putString("active_account", normalized).apply()
+                                        }
+                                        status = "Added local profile " + normalized + "."
+                                        true
+                                    } else false
+                                },
+                                onSelect = { name ->
+                                    activeAccount = name
+                                    accountPrefs.edit().putString("active_account", name).apply()
+                                    status = "Active local profile: " + name
+                                },
+                                onRemove = { name ->
+                                    val updated = accounts.filterNot { it.name == name }
+                                    accounts = updated
+                                    accountPrefs.edit().putString("accounts", saveLocalAccounts(updated)).apply()
+                                    if (activeAccount == name) {
+                                        activeAccount = updated.firstOrNull()?.name
+                                        if (activeAccount == null) accountPrefs.edit().remove("active_account").apply()
+                                        else accountPrefs.edit().putString("active_account", activeAccount).apply()
+                                    }
+                                    status = "Removed local profile " + name
+                                }
+                            )
+                            else -> SettingsPage(Modifier.fillMaxSize(), preset, { preset = it }, ram, { ram = it })
+                        }
+                    }
+                }
             }
         }
     }
@@ -183,45 +185,69 @@ fun AliveApp() {
 
 @Composable
 private fun HomePage(modifier: Modifier, selected: String, pojav: Boolean, status: String, play: () -> Unit, versions: () -> Unit, mods: () -> Unit) {
-    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("JAVA EDITION", color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                    Text("Your next world\\nstarts here.", fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.Black)
-                    Text("Minecraft launcher dashboard for Android", color = Muted, fontSize = 13.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (pojav) Icons.Default.CheckCircle else Icons.Default.Info, null, tint = if (pojav) Green else Muted)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (pojav) "PojavLauncher detected" else "Java engine not detected", color = if (pojav) Green else Muted, fontSize = 12.sp)
+    Row(modifier.fillMaxSize().padding(22.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(Modifier.weight(1.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("WELCOME BACK, PLAYER", color = Color(0xFFB98AFF), fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+                    Text("Explore the universe.", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                }
+                Text("✦  ✧  ☾", color = Color(0xFFB98AFF), fontSize = 22.sp)
+            }
+            Card(Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCC21113F))) {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF35106D), Color(0xFF170D35), Color(0xFF090817))))) {
+                    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("✦  ALIVE LAUNCHER", color = Color(0xFFE1C2FF), letterSpacing = 4.sp, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("YOUR NEXT\nADVENTURE", color = Color.White, fontSize = 34.sp, lineHeight = 37.sp, fontWeight = FontWeight.Black)
+                            Text("Minecraft Java Edition  •  Cosmic build", color = Color(0xFFD0BDEB), fontSize = 12.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("VERSION", color = Color(0xFFB98AFF), fontSize = 10.sp, letterSpacing = 2.sp)
+                                Text(selected, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(onClick = versions, shape = RoundedCornerShape(12.dp)) { Text("CHANGE") }
+                            Button(onClick = play, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF873BEB)), modifier = Modifier.height(52.dp)) {
+                                Icon(Icons.Default.PlayArrow, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("PLAY", fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                            }
+                        }
                     }
-                    Button(onClick = play, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
-                        Icon(Icons.Default.PlayArrow, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("PLAY MINECRAFT JAVA", fontWeight = FontWeight.Bold)
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xCC170F2B)), shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (pojav) Icons.Default.CheckCircle else Icons.Default.Info, null, tint = if (pojav) Green else Color(0xFFB98AFF))
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(if (pojav) "Pojav engine detected" else "Game engine not detected", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(status, color = Muted, fontSize = 10.sp, maxLines = 2)
                     }
-                    Text("Play opens PojavLauncher. Choose the selected version there, complete sign-in and installation if prompted, then press Play in PojavLauncher.", color = Muted, fontSize = 11.sp)
                 }
             }
         }
-        item {
-            Text("YOUR GAME", color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Minecraft Java Edition", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Selected release: " + selected, color = Muted)
-                    Row {
-                        TextButton(onClick = versions) { Text("CHANGE VERSION") }
-                        TextButton(onClick = mods) { Text("BROWSE MODS") }
+        Column(Modifier.weight(0.85f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("QUICK ACCESS", color = Color(0xFFB98AFF), letterSpacing = 3.sp, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            listOf(
+                Triple("MOD LIBRARY", "Discover mods on Modrinth", Icons.Default.Extension),
+                Triple("PLAYER PROFILES", "Manage local accounts", Icons.Default.Person),
+                Triple("GAME VERSIONS", "Browse stable releases", Icons.Default.ViewList)
+            ).forEachIndexed { index, item ->
+                Card(Modifier.fillMaxWidth().weight(1f), onClick = { if (index == 0) mods() else if (index == 2) versions() }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCC211438))) {
+                    Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(item.third, null, tint = Color(0xFFC49AFF), modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(item.first, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(item.second, color = Muted, fontSize = 10.sp)
+                        }
                     }
                 }
             }
+            Text("REACH FOR THE STARS  ✧", color = Color(0xFFB98AFF), fontSize = 10.sp, letterSpacing = 2.sp)
         }
-        item {
-            Text("STATUS", color = Accent, fontWeight = FontWeight.Bold)
-            Card(colors = CardDefaults.cardColors(containerColor = Panel)) { Text(status, Modifier.padding(16.dp), color = Muted) }
-        }
-        item { Text("Next milestones: game installation, Fabric profiles, direct mod downloads, account sign-in and per-version settings.", color = Muted, fontSize = 12.sp) }
     }
 }
 
