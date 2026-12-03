@@ -33,7 +33,9 @@ private val Panel = Color(0xFF211A30)
 private val Purple = Color(0xFFAA72FF)
 private val Muted = Color(0xFFB8ADC9)
 
-data class ModHit(val title: String, val author: String, val description: String, val projectId: String)\ndata class GameVersion(val id: String, val type: String)
+data class ModHit(val title: String, val author: String, val description: String, val projectId: String)
+
+data class GameVersion(val id: String, val type: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,9 +53,27 @@ fun AliveApp() {
     var status by remember { mutableStateOf("Ready. Search Modrinth for client mods.") }
     var loading by remember { mutableStateOf(false) }
     var fps by remember { mutableStateOf("Balanced") }
-    var ram by remember { mutableFloatStateOf(3f) }\n    var versions by remember { mutableStateOf(listOf<GameVersion>()) }\n    var selectedVersion by remember { mutableStateOf("1.21.11") }\n    var versionMenuOpen by remember { mutableStateOf(false) }\n    var versionsLoading by remember { mutableStateOf(true) }
+    var ram by remember { mutableFloatStateOf(3f) }
+    var versions by remember { mutableStateOf(listOf<GameVersion>()) }
+    var selectedVersion by remember { mutableStateOf("1.21.11") }
+    var versionMenuOpen by remember { mutableStateOf(false) }
+    var versionsLoading by remember { mutableStateOf(true) }
 
-    LaunchedEffect(Unit) {\n        try {\n            versions = fetchReleaseVersions()\n            if (versions.none { it.id == selectedVersion }) {\n                selectedVersion = versions.firstOrNull()?.id ?: "1.21.11"\n                status = if (versions.isEmpty()) "Could not load Mojang release list." else "Loaded stable releases. 1.21.11 was not present in the official release manifest; selected latest release."\n            } else {\n                status = "Loaded ${versions.size} stable Minecraft releases. Snapshots are excluded."\n            }\n        } catch (e: Exception) {\n            status = "Version list unavailable: ${e.message}"\n        } finally { versionsLoading = false }\n    }\n\n    MaterialTheme(colorScheme = darkColorScheme(
+    LaunchedEffect(Unit) {
+        try {
+            versions = fetchReleaseVersions()
+            if (versions.none { it.id == selectedVersion }) {
+                selectedVersion = versions.firstOrNull()?.id ?: "1.21.11"
+                status = if (versions.isEmpty()) "Could not load Mojang release list." else "Loaded stable releases. 1.21.11 was not present in the official release manifest; selected latest release."
+            } else {
+                status = "Loaded ${versions.size} stable Minecraft releases. Snapshots are excluded."
+            }
+        } catch (e: Exception) {
+            status = "Version list unavailable: ${e.message}"
+        } finally { versionsLoading = false }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(
         background = Ink, surface = Panel, primary = Purple,
         onBackground = Color.White, onSurface = Color.White
     )) {
@@ -193,4 +213,21 @@ private suspend fun searchMods(query: String): List<ModHit> = withContext(Dispat
         }
     } finally { connection.disconnect() }
 }
-\n\nprivate suspend fun fetchReleaseVersions(): List<GameVersion> = withContext(Dispatchers.IO) {\n    val connection = (URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").openConnection() as HttpURLConnection).apply {\n        requestMethod = "GET"\n        setRequestProperty("User-Agent", "AliveLauncher/0.1.0 (Android)")\n        connectTimeout = 15000\n        readTimeout = 15000\n    }\n    try {\n        val body = connection.inputStream.bufferedReader().use { it.readText() }\n        val entries = org.json.JSONObject(body).getJSONArray("versions")\n        (0 until entries.length()).mapNotNull { index ->\n            val item = entries.getJSONObject(index)\n            if (item.optString("type") == "release") GameVersion(item.optString("id"), "release") else null\n        }\n    } finally { connection.disconnect() }\n}\n
+
+
+private suspend fun fetchReleaseVersions(): List<GameVersion> = withContext(Dispatchers.IO) {
+    val connection = (URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        setRequestProperty("User-Agent", "AliveLauncher/0.1.0 (Android)")
+        connectTimeout = 15000
+        readTimeout = 15000
+    }
+    try {
+        val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val entries = org.json.JSONObject(body).getJSONArray("versions")
+        (0 until entries.length()).mapNotNull { index ->
+            val item = entries.getJSONObject(index)
+            if (item.optString("type") == "release") GameVersion(item.optString("id"), "release") else null
+        }
+    } finally { connection.disconnect() }
+}
