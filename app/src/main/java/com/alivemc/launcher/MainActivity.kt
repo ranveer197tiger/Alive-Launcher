@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,18 +23,18 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private val Ink = Color(0xFF100D18)
-private val Panel = Color(0xFF211A30)
-private val Purple = Color(0xFFAA72FF)
-private val Muted = Color(0xFFB8ADC9)
+private val Bg = Color(0xFF101018)
+private val Panel = Color(0xFF202031)
+private val Accent = Color(0xFF9B75FF)
+private val Muted = Color(0xFFB8B6C8)
+private val Green = Color(0xFF72D6A0)
 
+data class GameVersion(val id: String)
 data class ModHit(val title: String, val author: String, val description: String, val projectId: String)
-
-data class GameVersion(val id: String, val type: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,170 +43,227 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AliveApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var page by remember { mutableIntStateOf(0) }
+    var versions by remember { mutableStateOf(emptyList<GameVersion>()) }
+    var selected by remember { mutableStateOf("1.21.11") }
+    var versionMenu by remember { mutableStateOf(false) }
+    var loadingVersions by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
-    var mods by remember { mutableStateOf(listOf<ModHit>()) }
-    var status by remember { mutableStateOf("Ready. Search Modrinth for client mods.") }
-    var loading by remember { mutableStateOf(false) }
-    var fps by remember { mutableStateOf("Balanced") }
+    var mods by remember { mutableStateOf(emptyList<ModHit>()) }
+    var loadingMods by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Ready") }
+    var preset by remember { mutableStateOf("Balanced") }
     var ram by remember { mutableFloatStateOf(3f) }
-    var versions by remember { mutableStateOf(listOf<GameVersion>()) }
-    var selectedVersion by remember { mutableStateOf("1.21.11") }
-    var versionMenuOpen by remember { mutableStateOf(false) }
-    var versionsLoading by remember { mutableStateOf(true) }
+    val pojavInstalled = remember { context.packageManager.getLaunchIntentForPackage("net.kdt.pojavlaunch") != null }
 
     LaunchedEffect(Unit) {
         try {
-            versions = fetchReleaseVersions()
-            if (versions.none { it.id == selectedVersion }) {
-                selectedVersion = versions.firstOrNull()?.id ?: "1.21.11"
-                status = if (versions.isEmpty()) "Could not load Mojang release list." else "Loaded stable releases. 1.21.11 was not present in the official release manifest; selected latest release."
-            } else {
-                status = "Loaded ${versions.size} stable Minecraft releases. Snapshots are excluded."
-            }
-        } catch (e: Exception) {
-            status = "Version list unavailable: ${e.message}"
-        } finally { versionsLoading = false }
+            versions = getReleases()
+            if (versions.none { it.id == selected }) selected = versions.firstOrNull()?.id ?: "1.21.11"
+            status = "Loaded " + versions.size + " official stable releases."
+        } catch (_: Exception) {
+            status = "Couldn't load versions. Check internet."
+        } finally { loadingVersions = false }
+    }
+
+    fun play() {
+        val intent = context.packageManager.getLaunchIntentForPackage("net.kdt.pojavlaunch")
+        if (intent != null) context.startActivity(intent)
+        else status = "PojavLauncher not detected. Install it to run Minecraft Java."
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
-        background = Ink, surface = Panel, primary = Purple,
+        background = Bg, surface = Panel, primary = Accent,
         onBackground = Color.White, onSurface = Color.White
     )) {
-        Surface(Modifier.fillMaxSize(), color = Ink) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(top = 28.dp, bottom = 32.dp)
-            ) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.SportsEsports, null, tint = Purple, modifier = Modifier.size(34.dp))
-                        Spacer(Modifier.width(10.dp))
+        Scaffold(
+            containerColor = Bg,
+            topBar = {
+                TopAppBar(
+                    title = {
                         Column {
-                            Text("ALIVE", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                            Text("JAVA LAUNCHER", color = Purple, fontSize = 11.sp, letterSpacing = 3.sp)
+                            Text("ALIVE", fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                            Text("MINECRAFT JAVA LAUNCHER", color = Accent, fontSize = 9.sp, letterSpacing = 2.sp)
                         }
-                        Spacer(Modifier.weight(1f))
-                        AssistChip(onClick = {}, label = { Text("v0.1.0") })
-                    }
-                }
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("YOUR GAME", color = Muted, fontSize = 12.sp, letterSpacing = 2.sp)
-                            Text("Minecraft: Java Edition", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Game engine handoff", color = Muted, fontSize = 13.sp)
-                            Button(
-                                onClick = {
-                                    val launch = context.packageManager.getLaunchIntentForPackage("net.kdt.pojavlaunch")
-                                    if (launch != null) context.startActivity(launch)
-                                    else status = "PojavLauncher not found. Install a compatible Java launcher first."
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("OPEN GAME ENGINE")
-                            }
-                            Text("This opens PojavLauncher if installed. The Java runtime is not bundled in this starter.", color = Muted, fontSize = 11.sp)
-                        }
-                    }
-                }
-                item {
-                    Text("GAME VERSION", color = Purple, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Stable releases only", color = Muted, fontSize = 12.sp)
-                            Box {
-                                OutlinedButton(onClick = { versionMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (versionsLoading) "Loading versions..." else selectedVersion, modifier = Modifier.weight(1f))
-                                    Icon(Icons.Default.ArrowDropDown, null)
-                                }
-                                DropdownMenu(expanded = versionMenuOpen, onDismissRequest = { versionMenuOpen = false }) {
-                                    versions.forEach { version ->
-                                        DropdownMenuItem(
-                                            text = { Text(version.id) },
-                                            onClick = { selectedVersion = version.id; versionMenuOpen = false }
-                                        )
-                                    }
-                                }
-                            }
-                            Text("Includes 1.21.11 when listed by Mojang, plus newer stable releases. Snapshots and pre-releases are filtered out.", color = Muted, fontSize = 11.sp)
-                            Text("Selected version is a launcher preference for now; installing and launching it comes in a later milestone.", color = Muted, fontSize = 11.sp)
-                        }
-                    }
-                }
-                item {
-                    Text("FPS BOOSTER", color = Purple, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Performance preset")
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("Battery", "Balanced", "Max FPS").forEach { preset ->
-                                    FilterChip(selected = fps == preset, onClick = { fps = preset }, label = { Text(preset) })
-                                }
-                            }
-                            Text(when (fps) {
-                                "Battery" -> "Suggested: 4-6 chunks, particles minimal, 60 FPS cap."
-                                "Max FPS" -> "Suggested: 2-4 chunks, fast graphics, lower particles."
-                                else -> "Suggested: 6-8 chunks, balanced graphics and particles."
-                            }, color = Muted, fontSize = 12.sp)
-                            Text("RAM preference: ${ram.toInt()} GB")
-                            Slider(value = ram, onValueChange = { ram = it }, valueRange = 1f..6f, steps = 4)
-                            Text("Preference only. Actual Java heap is controlled by the game engine.", color = Muted, fontSize = 11.sp)
-                        }
-                    }
-                }
-                item {
-                    Text("MODRINTH MODS", color = Purple, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    OutlinedTextField(
-                        value = query, onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search Sodium, Lithium, FerriteCore...") },
-                        singleLine = true,
-                        trailingIcon = {
-                            IconButton(enabled = !loading, onClick = {
-                                if (query.isBlank()) return@IconButton
-                                loading = true
-                                scope.launch {
-                                    try { mods = searchMods(query); status = "Found ${mods.size} projects." }
-                                    catch (e: Exception) { status = "Search failed: ${e.message}" }
-                                    loading = false
-                                }
-                            }) { Icon(Icons.Default.Search, null, tint = Purple) }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Purple, unfocusedBorderColor = Muted,
-                            focusedTextColor = Color.White, unfocusedTextColor = Color.White
+                    },
+                    actions = { AssistChip(onClick = { page = 3 }, label = { Text("0.2.0") }); Spacer(Modifier.width(8.dp)) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Bg)
+                )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = Panel) {
+                    val labels = listOf("Home", "Versions", "Mods", "Settings")
+                    val icons = listOf(Icons.Default.Home, Icons.Default.ViewList, Icons.Default.Extension, Icons.Default.Settings)
+                    labels.forEachIndexed { i, label ->
+                        NavigationBarItem(
+                            selected = page == i,
+                            onClick = { page = i },
+                            icon = { Icon(icons[i], contentDescription = label) },
+                            label = { Text(label, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Accent.copy(alpha = .16f), unselectedTextColor = Muted, unselectedIconColor = Muted)
                         )
-                    )
-                }
-                if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Purple) }
-                items(mods) { mod ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(mod.title, fontWeight = FontWeight.Bold)
-                            Text("by ${mod.author}", color = Purple, fontSize = 12.sp)
-                            Text(mod.description, color = Muted, fontSize = 12.sp, maxLines = 3)
-                            OutlinedButton(onClick = {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://modrinth.com/mod/${mod.projectId}")))
-                            }) { Text("VIEW & DOWNLOAD ON MODRINTH") }
-                        }
                     }
                 }
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text("STATUS", color = Purple, fontWeight = FontWeight.Bold)
-                            Text(status, color = Muted, fontSize = 12.sp)
-                            Text("Downloads currently use Modrinth's website. Direct in-app JAR installation and game-instance integration are planned next.", color = Muted, fontSize = 11.sp)
+            }
+        ) { pad ->
+            when (page) {
+                0 -> HomePage(Modifier.padding(pad), selected, pojavInstalled, status, { play() }, { page = 1 }, { page = 2 })
+                1 -> VersionsPage(Modifier.padding(pad), versions, selected, loadingVersions, versionMenu, { versionMenu = it }, {
+                    selected = it
+                    status = "Selected " + it + ". Choose the same version in PojavLauncher."
+                }, { play() })
+                2 -> ModsPage(Modifier.padding(pad), query, { query = it }, mods, loadingMods) {
+                    if (query.isNotBlank()) scope.launch {
+                        loadingMods = true
+                        try { mods = searchMods(query); status = "Found " + mods.size + " projects." }
+                        catch (_: Exception) { status = "Mod search failed. Check internet." }
+                        finally { loadingMods = false }
+                    }
+                }
+                else -> SettingsPage(Modifier.padding(pad), preset, { preset = it }, ram, { ram = it })
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePage(modifier: Modifier, selected: String, pojav: Boolean, status: String, play: () -> Unit, versions: () -> Unit, mods: () -> Unit) {
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("JAVA EDITION", color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    Text("Your next world\\nstarts here.", fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.Black)
+                    Text("Minecraft launcher dashboard for Android", color = Muted, fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (pojav) Icons.Default.CheckCircle else Icons.Default.Info, null, tint = if (pojav) Green else Muted)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (pojav) "PojavLauncher detected" else "Java engine not detected", color = if (pojav) Green else Muted, fontSize = 12.sp)
+                    }
+                    Button(onClick = play, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+                        Icon(Icons.Default.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("PLAY MINECRAFT JAVA", fontWeight = FontWeight.Bold)
+                    }
+                    Text("Play hands off to PojavLauncher. Alive Launcher does not bundle a Java runtime or Minecraft files yet.", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+        item {
+            Text("YOUR GAME", color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Minecraft Java Edition", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Selected release: " + selected, color = Muted)
+                    Row {
+                        TextButton(onClick = versions) { Text("CHANGE VERSION") }
+                        TextButton(onClick = mods) { Text("BROWSE MODS") }
+                    }
+                }
+            }
+        }
+        item {
+            Text("STATUS", color = Accent, fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) { Text(status, Modifier.padding(16.dp), color = Muted) }
+        }
+        item { Text("Next milestones: game installation, Fabric profiles, direct mod downloads, account sign-in and per-version settings.", color = Muted, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun VersionsPage(modifier: Modifier, versions: List<GameVersion>, selected: String, loading: Boolean, menu: Boolean, setMenu: (Boolean) -> Unit, choose: (String) -> Unit, play: () -> Unit) {
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("GAME VERSIONS", fontSize = 23.sp, fontWeight = FontWeight.Black)
+            Text("Official Mojang stable releases. Snapshots are excluded.", color = Muted, fontSize = 12.sp)
+            Card(Modifier.padding(top = 12.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SELECTED VERSION", color = Accent, fontWeight = FontWeight.Bold)
+                    Text(selected, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Box {
+                        Button(onClick = { setMenu(true) }, modifier = Modifier.fillMaxWidth()) { Text("CHOOSE RELEASE"); Icon(Icons.Default.ArrowDropDown, null) }
+                        DropdownMenu(expanded = menu, onDismissRequest = { setMenu(false) }) {
+                            versions.take(100).forEach { v -> DropdownMenuItem(text = { Text(v.id) }, onClick = { choose(v.id); setMenu(false) }) }
                         }
                     }
+                    OutlinedButton(onClick = play, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Text(" OPEN POJAVLAUNCHER") }
+                    Text("Selection is not installed or passed to PojavLauncher yet. Select the same version inside PojavLauncher.", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        items(versions.take(60)) { v ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(v.id, Modifier.weight(1f), fontWeight = if (v.id == selected) FontWeight.Bold else FontWeight.Normal)
+                    if (v.id == selected) Text("SELECTED", color = Green, fontSize = 10.sp) else TextButton(onClick = { choose(v.id) }) { Text("SELECT") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModsPage(modifier: Modifier, query: String, onQuery: (String) -> Unit, mods: List<ModHit>, loading: Boolean, search: () -> Unit) {
+    val context = LocalContext.current
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("MODRINTH MODS", fontSize = 23.sp, fontWeight = FontWeight.Black)
+            Text("Search mods for Minecraft Java.", color = Muted, fontSize = 12.sp)
+            OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Sodium, Lithium, FerriteCore...") }, trailingIcon = { IconButton(onClick = search, enabled = !loading) { Icon(Icons.Default.Search, null, tint = Accent) } })
+        }
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (mods.isEmpty() && !loading) item { Text("Search for a mod to list Modrinth projects.", color = Muted) }
+        items(mods) { mod ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(mod.title, fontWeight = FontWeight.Bold)
+                    Text("by " + mod.author, color = Accent, fontSize = 12.sp)
+                    Text(mod.description, color = Muted, fontSize = 12.sp, maxLines = 3)
+                    OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://modrinth.com/mod/" + mod.projectId))) }, modifier = Modifier.fillMaxWidth()) { Text("VIEW ON MODRINTH") }
+                }
+            }
+        }
+        item { Text("Direct JAR installation is not connected yet. Download mods from the project page and import them into your game instance.", color = Muted, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun SettingsPage(modifier: Modifier, preset: String, setPreset: (String) -> Unit, ram: Float, setRam: (Float) -> Unit) {
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("PERFORMANCE", fontSize = 23.sp, fontWeight = FontWeight.Black)
+            Text("Recommendations only. The game engine controls actual JVM settings.", color = Muted, fontSize = 12.sp)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("FPS PRESET", color = Accent, fontWeight = FontWeight.Bold)
+                    listOf("Battery", "Balanced", "Max FPS").forEach { p -> Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = preset == p, onClick = { setPreset(p) }); Text(p) } }
+                    Text(when (preset) { "Battery" -> "Lower render distance and moderate FPS cap."; "Max FPS" -> "Low render distance, fast graphics, fewer particles."; else -> "Balanced graphics and render distance." }, color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("RAM preference: " + ram.toInt() + " GB", fontWeight = FontWeight.Bold)
+                    Slider(value = ram, onValueChange = setRam, valueRange = 1f..6f, steps = 4)
+                    Text("This does not change PojavLauncher's memory allocation yet.", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("ABOUT ALIVE LAUNCHER", color = Accent, fontWeight = FontWeight.Bold)
+                    Text("Version 0.2.0 • Android companion launcher", color = Muted, fontSize = 12.sp)
+                    Text("This release builds the launcher interface and external game-engine handoff. A standalone Java runtime, Microsoft sign-in and game installer are separate major components.", color = Muted, fontSize = 11.sp)
                 }
             }
         }
@@ -216,42 +272,33 @@ fun AliveApp() {
 
 private suspend fun searchMods(query: String): List<ModHit> = withContext(Dispatchers.IO) {
     val encoded = java.net.URLEncoder.encode(query, "UTF-8")
-    val url = URL("https://api.modrinth.com/v2/search?query=$encoded&facets=%5B%5B%22project_type%3Amod%22%5D%5D&limit=15")
-    val connection = (url.openConnection() as HttpURLConnection).apply {
+    val connection = (URL("https://api.modrinth.com/v2/search?query=" + encoded + "&facets=%5B%5B%22project_type%3Amod%22%5D%5D&limit=20").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
-        setRequestProperty("User-Agent", "AliveLauncher/0.1.0 (Android)")
+        setRequestProperty("User-Agent", "AliveLauncher/0.2.0")
         connectTimeout = 12000
         readTimeout = 12000
     }
     try {
-        val json = connection.inputStream.bufferedReader().use { it.readText() }
-        val hits = org.json.JSONObject(json).getJSONArray("hits")
+        val hits = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONArray("hits")
         (0 until hits.length()).map { i ->
-            val hit = hits.getJSONObject(i)
-            ModHit(
-                title = hit.optString("title", "Untitled"),
-                author = hit.optString("author", "Unknown"),
-                description = hit.optString("description", ""),
-                projectId = hit.optString("project_id", "")
-            )
+            val item = hits.getJSONObject(i)
+            ModHit(item.optString("title"), item.optString("author"), item.optString("description"), item.optString("project_id"))
         }
     } finally { connection.disconnect() }
 }
 
-
-private suspend fun fetchReleaseVersions(): List<GameVersion> = withContext(Dispatchers.IO) {
+private suspend fun getReleases(): List<GameVersion> = withContext(Dispatchers.IO) {
     val connection = (URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
-        setRequestProperty("User-Agent", "AliveLauncher/0.1.0 (Android)")
+        setRequestProperty("User-Agent", "AliveLauncher/0.2.0")
         connectTimeout = 15000
         readTimeout = 15000
     }
     try {
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val entries = org.json.JSONObject(body).getJSONArray("versions")
-        (0 until entries.length()).mapNotNull { index ->
-            val item = entries.getJSONObject(index)
-            if (item.optString("type") == "release") GameVersion(item.optString("id"), "release") else null
+        val entries = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONArray("versions")
+        (0 until entries.length()).mapNotNull { i ->
+            val item = entries.getJSONObject(i)
+            if (item.optString("type") == "release") GameVersion(item.optString("id")) else null
         }
     } finally { connection.disconnect() }
 }
