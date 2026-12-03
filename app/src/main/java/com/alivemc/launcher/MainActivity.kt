@@ -120,7 +120,10 @@ fun AliveApp() {
     }
     var preset by remember { mutableStateOf("Balanced") }
     var ram by remember { mutableFloatStateOf(3f) }
-    val pojavInstalled = remember { context.packageManager.getLaunchIntentForPackage("com.alivemc.engine.debug") != null }
+    val pojavInstalled = remember {
+        context.packageManager.getLaunchIntentForPackage("com.alivemc.engine.debug") != null ||
+            context.packageManager.getLaunchIntentForPackage("com.alivemc.engine") != null
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -133,18 +136,23 @@ fun AliveApp() {
     }
 
     fun play() {
-        val enginePackage = "com.alivemc.engine.debug"
-        val intent = context.packageManager.getLaunchIntentForPackage(enginePackage)
+        val intent = context.packageManager.getLaunchIntentForPackage("com.alivemc.engine.debug")
+            ?: context.packageManager.getLaunchIntentForPackage("com.alivemc.engine")
         if (intent == null) {
             status = "Alive Java Engine is not installed. Install the companion engine APK, then return here and tap Play."
+            return
+        }
+        if (activeAccount == null) {
+            page = 3
+            status = "Select or add a profile first. Engine accounts are managed separately for now."
             return
         }
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-            status = "Opened Alive Java Engine. Select Minecraft $selected there, sign in with your Microsoft account, install Fabric or Forge if needed, then launch the game."
+            status = "Engine opened. Add/select the same local username in its account menu, or use a Microsoft account that already owns Minecraft Java. Select version $selected inside the engine."
         } catch (_: Exception) {
-            status = "Could not open PojavLauncher. Check that it is installed and updated."
+            status = "Could not open Alive Java Engine. Check that the companion engine is installed."
         }
     }
 
@@ -459,7 +467,7 @@ private fun AccountsPage(
             }
         }
         item {
-            Text("Offline profiles are currently saved in Alive Launcher only. They are not Microsoft accounts and are not yet forwarded to the game engine. Authenticated servers may reject offline profiles.", color = Muted, fontSize = 11.sp)
+            Text("These profiles are currently stored in Alive Launcher only. Add the same username in the engine using its local/offline account option. Local profiles work only where offline-mode access is allowed; authenticated online-mode servers require a licensed Microsoft account.", color = Muted, fontSize = 11.sp)
         }
     }
     if (showAdd) AlertDialog(
