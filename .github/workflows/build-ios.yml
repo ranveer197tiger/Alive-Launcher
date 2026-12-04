@@ -1,4 +1,4 @@
-name: Build Alive iPad (unsigned)
+name: Build Alive iPad (iPadOS 16)
 
 on:
   workflow_dispatch:
@@ -12,21 +12,25 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - name: Build unsigned iOS app
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build for iPadOS 16+
         run: |
           xcodebuild \
             -project ios/AliveiPad.xcodeproj \
             -scheme AliveiPad \
-            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -configuration Release \
             -derivedDataPath build/ios \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            TARGETED_DEVICE_FAMILY=2 \
             CODE_SIGNING_ALLOWED=NO \
             build
-      - name: Package app bundle
+      - name: Package unsigned app bundle
         run: |
           cd build/ios/Build/Products/Release-iphoneos
           /usr/bin/zip -r "$GITHUB_WORKSPACE/AliveiPad-unsigned.zip" AliveiPad.app
       - uses: actions/upload-artifact@v4
         with:
-          name: AliveiPad-unsigned-app
+          name: AliveiPad-iPadOS16-unsigned
           path: AliveiPad-unsigned.zip
