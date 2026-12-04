@@ -1,0 +1,32 @@
+name: Build Alive iPad (unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios.yml"
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project ios/AliveiPad.xcodeproj \
+            -scheme AliveiPad \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package app bundle
+        run: |
+          cd build/ios/Build/Products/Release-iphoneos
+          /usr/bin/zip -r "$GITHUB_WORKSPACE/AliveiPad-unsigned.zip" AliveiPad.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AliveiPad-unsigned-app
+          path: AliveiPad-unsigned.zip
